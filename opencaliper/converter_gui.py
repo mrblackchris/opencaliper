@@ -34,12 +34,13 @@ class ConversionWorker(QtCore.QThread):
     result = QtCore.Signal(int, str, str)
 
     def __init__(self, jobs, converter, overwrite, parent=None, axis_mode='per_signal', resample=False, sample_rate=None,
-                 downsample=1, filter_kind='none', cutoff=None, filter_order=4, compress=True):
+                 downsample=1, filter_kind='none', cutoff=None, filter_order=4, compress=True, single_precision=False):
         super().__init__(parent)
         self.jobs, self.converter, self.overwrite = jobs, converter, overwrite
         self.axis_mode = axis_mode
         self.resample, self.sample_rate = resample, sample_rate
-        self.processing = dict(downsample=downsample, filter_kind=filter_kind, cutoff=cutoff, filter_order=filter_order, compress=compress)
+        self.processing = dict(downsample=downsample, filter_kind=filter_kind, cutoff=cutoff, filter_order=filter_order,
+                               compress=compress, single_precision=single_precision)
 
     def run(self):
         for row, (source, target) in enumerate(self.jobs):
@@ -123,6 +124,9 @@ class ConverterDialog(Q.QDialog):
         self.compress = Q.QCheckBox('Compress MAT output (smaller files)'); self.compress.setChecked(True)
         self.compress.setToolTip('Disable for faster large exports and less compression-buffer memory, at the cost of larger files. No samples are discarded.')
         form.addRow(self.compress)
+        self.single_precision = Q.QCheckBox('Save amplitudes in single precision (float32)')
+        self.single_precision.setToolTip('About 7 significant digits. Halves amplitude storage compared with float64; complex values use complex64. Time/frequency vectors stay float64 to preserve sample spacing.')
+        form.addRow(self.single_precision)
         tools = Q.QHBoxLayout(); layout.addLayout(tools)
         self.folder_button = Q.QPushButton('Converter scripts folder…')
         self.template_button = Q.QPushButton('Create converter template…')
@@ -218,7 +222,8 @@ class ConverterDialog(Q.QDialog):
         self.busy = busy
         for widget in (self.table, self.add_button, self.remove_button, self.clear_button,
                        self.converter, self.script_button, self.refresh_button, self.output_folder,
-                       self.output_button, self.axis_mode, self.downsample, self.filter_kind, self.overwrite, self.compress, self.folder_button, self.template_button, self.close_button):
+                       self.output_button, self.axis_mode, self.downsample, self.filter_kind, self.overwrite, self.compress,
+                       self.single_precision, self.folder_button, self.template_button, self.close_button):
             widget.setEnabled(not busy)
         self.convert_button.setEnabled(not busy and bool(self.paths))
         self.cancel_button.setEnabled(busy); self.load_button.setEnabled(not busy and bool(self.outputs))
@@ -249,7 +254,7 @@ class ConverterDialog(Q.QDialog):
                                        sample_rate=self.shared_rate.value() or None,
                                        downsample=self.downsample.value(), filter_kind=self.filter_kind.currentData(),
                                        cutoff=self.filter_cutoff.value(), filter_order=self.filter_order.value(),
-                                       compress=self.compress.isChecked())
+                                       compress=self.compress.isChecked(), single_precision=self.single_precision.isChecked())
         self.worker.result.connect(self.update_result)
         self.worker.finished.connect(self.conversion_finished)
         self.worker.start()

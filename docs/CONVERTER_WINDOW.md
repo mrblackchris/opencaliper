@@ -45,6 +45,16 @@ anti-alias filter: use the downsample factor for bandwidth-controlled reduction.
 
 ## Large exports
 
+Enable **Save amplitudes in single precision (float32)** to store real amplitudes
+with about seven significant digits, or complex amplitudes as complex64. This
+halves amplitude storage compared with float64/complex128 before compression;
+the total MAT size also depends on axes, metadata and compression. Time and
+frequency vectors always remain float64, preserving closely spaced samples in
+long recordings. Filtering and resampling run before this final storage cast.
+The option is off by default. Values outside the single-precision range produce
+an error instead of silently overflowing; original inputs and existing outputs
+remain intact. Names, units, domains and S-parameter references are retained.
+
 There is no one-million-point limit on MAT export. Regression tests export and
 reload 1,100,001 samples with both layouts and with compression on or off.
 **Compress MAT output** produces smaller files; disable it for faster large

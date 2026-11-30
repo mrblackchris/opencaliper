@@ -80,6 +80,11 @@ def self_test(report):
             shared = folder/'shared.mat'; write_paired(source, shared, axis_mode='shared_time')
             np.testing.assert_allclose(load(shared).signals[0].values, source.signals[0].values)
             checked.append('mat-shared-t1')
+            single = folder/'single.mat'; write_paired(source, single, single_precision=True)
+            single_signal = load(single).signals[0]
+            assert single_signal.values.dtype == np.dtype('float32')
+            np.testing.assert_array_equal(single_signal.time, source.signals[0].time)
+            checked.append('mat-single-precision')
             path = folder/'scope.csv'
             path.write_text('Time [ms];Voltage [V]\nMeasurement comment\n0,0;1,25\n2,5;2,75\n', encoding='utf-8')
             csv_recording = load(path)

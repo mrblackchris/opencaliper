@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 1.24 — 2026-11-30
+
+- Optional single-precision Converter amplitude storage (float32/complex64),
+  preserving double-precision axes, with overflow validation and unchanged
+  source data. Package version now matches the release tag.
+
+### Earlier development changes
+
 - Raise the Converter shared-time resampling guard to 100 million samples and
   reduce temporary grid allocations for long recordings such as 10 s at 200 ns.
 

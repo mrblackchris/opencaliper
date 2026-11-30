@@ -49,7 +49,8 @@ def resample_shared(recording, sample_rate=None):
                      recording.source, recording.timestamp)
 
 
-def write(recording, path, overwrite=False, axis_mode='per_signal', resample=False, sample_rate=None, compress=True):
+def write(recording, path, overwrite=False, axis_mode='per_signal', resample=False, sample_rate=None, compress=True,
+          single_precision=False):
     """Write independent channels with safe MATLAB identifiers and original names.
 
     Extra domain/reference metadata retains S-parameter semantics. The paired
@@ -74,6 +75,13 @@ def write(recording, path, overwrite=False, axis_mode='per_signal', resample=Fal
         if checked.domain != 'time' and (checked.time < 0).any():
             raise ValueError(f'{checked.name}: frequency coordinates must be nonnegative')
         key = f'Signal{i}'
+        values = checked.values
+        if single_precision:
+            try:
+                with np.errstate(over='raise', invalid='ignore'):
+                    values = values.astype(np.complex64 if np.iscomplexobj(values) else np.float32)
+            except FloatingPointError as exc:
+                raise ValueError(f'{checked.name}: amplitudes exceed single-precision range; disable single precision') from exc
         if axis_mode == 'shared_time':
             if checked.domain != 'time': raise ValueError('Shared t1 export requires time signals; use per-signal axes for frequency data')
             if common is None:
@@ -84,9 +92,9 @@ def write(recording, path, overwrite=False, axis_mode='per_signal', resample=Fal
                 data['t1'] = common
             elif not np.array_equal(checked.time, common):
                 raise ValueError('Shared t1 export requires identical time vectors for all signals; use per-signal axes or enable shared-time resampling')
-            data[key+'_t1'] = checked.values
+            data[key+'_t1'] = values
         else:
-            data[key+'_u'] = checked.values
+            data[key+'_u'] = values
             data[key+('_t' if checked.domain == 'time' else '_f')] = checked.time
         data[key+'_name'] = checked.name; data[key+'_unit'] = checked.unit
         data[key+'_domain'] = checked.domain

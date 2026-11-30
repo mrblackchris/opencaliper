@@ -2,6 +2,7 @@
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from pathlib import Path
+from scipy.io import loadmat
 import tempfile
 import unittest
 import numpy as np
@@ -14,6 +15,39 @@ from opencaliper.converter_gui import ConverterDialog
 
 
 class ConverterProcessingTests(unittest.TestCase):
+    def test_single_precision_preserves_axes_and_supports_both_mat_layouts(self):
+        t = 10 + np.arange(1000)*200e-9
+        y = np.sin(np.arange(1000)/100)
+        r = Recording([Signal('Real', t, y, 'V')])
+        with tempfile.TemporaryDirectory() as folder:
+            for mode in ('per_signal', 'shared_time'):
+                path = Path(folder)/(mode+'.mat')
+                pairedexport.write(r, path, axis_mode=mode, single_precision=True, compress=False)
+                fields = loadmat(path)
+                axis_key, value_key = ('t1', 'Signal1_t1') if mode == 'shared_time' else ('Signal1_t', 'Signal1_u')
+                self.assertEqual(fields[axis_key].dtype, np.dtype('float64'))
+                self.assertEqual(fields[value_key].dtype, np.dtype('float32'))
+                restored = load(path).signals[0]
+                np.testing.assert_array_equal(restored.time, t)
+                np.testing.assert_allclose(restored.values, y, rtol=1e-6)
+            default = Path(folder)/'default.mat'
+            pairedexport.write(r, default)
+            self.assertEqual(loadmat(default)['Signal1_u'].dtype, np.dtype('float64'))
+            complex_recording = Recording([Signal('S11', [1., 2.], [1+.2j, .3+.4j], domain='sparameter')])
+            complex_path = Path(folder)/'complex.mat'
+            pairedexport.write(complex_recording, complex_path, single_precision=True)
+            self.assertEqual(loadmat(complex_path)['Signal1_u'].dtype, np.dtype('complex64'))
+            self.assertEqual(load(complex_path).signals[0].domain, 'sparameter')
+            np.testing.assert_array_equal(r.signals[0].values, y)
+
+    def test_single_precision_overflow_preserves_existing_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder)/'out.mat'; target.write_bytes(b'original')
+            r = Recording([Signal('Large amplitude', [0., 1.], [1e100, 1.])])
+            with self.assertRaisesRegex(ValueError, 'single-precision range'):
+                pairedexport.write(r, target, overwrite=True, single_precision=True)
+            self.assertEqual(target.read_bytes(), b'original')
+
     def test_shared_grid_accepts_ten_seconds_at_200_nanoseconds(self):
         rate = 1/(200e-9)
         self.assertEqual(pairedexport.shared_sample_count(0, 10-200e-9, rate), 50_000_000)
@@ -84,12 +118,14 @@ class ConverterProcessingWindowTests(unittest.TestCase):
             dialog.filter_cutoff.setValue(30); dialog.filter_order.setValue(4)
             dialog.downsample.setValue(4); dialog.axis_mode.setCurrentIndex(1)
             dialog.compress.setChecked(False)
+            dialog.single_precision.setChecked(True)
             with tempfile.TemporaryDirectory() as folder:
                 t = np.arange(4000)/1000
                 source = Path(folder)/'source.mat'
                 pairedexport.write(Recording([Signal('One', t, np.sin(2*np.pi*10*t), 'V')]), source)
                 dialog.add_files([source]); dialog.start()
                 self.assertFalse(dialog.downsample.isEnabled())
+                self.assertFalse(dialog.single_precision.isEnabled())
                 for _ in range(1000):
                     if not dialog.busy: break
                     QTest.qWait(10)
@@ -99,6 +135,7 @@ class ConverterProcessingWindowTests(unittest.TestCase):
                 self.assertEqual(len(restored.time), 1000)
                 np.testing.assert_allclose(restored.time, t[::4])
                 self.assertEqual(restored.name, 'One')
+                self.assertEqual(restored.values.dtype, np.dtype('float32'))
                 self.assertTrue(dialog.downsample.isEnabled())
         finally:
             while dialog.busy: QTest.qWait(10)
