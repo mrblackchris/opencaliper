@@ -85,6 +85,13 @@ def self_test(report):
             assert single_signal.values.dtype == np.dtype('float32')
             np.testing.assert_array_equal(single_signal.time, source.signals[0].time)
             checked.append('mat-single-precision')
+            from .processing import resampled, uniform, filtered
+            prepared = resampled(source.signals[0], 2000)
+            assert np.isclose(uniform(prepared), 2000)
+            prepared = filtered(prepared, 'lowpass', 100)
+            path = folder/'processed.mat'; write_paired(Recording([prepared]), path)
+            np.testing.assert_allclose(load(path).signals[0].values, prepared.values)
+            checked.append('resample-filter-mat')
             path = folder/'scope.csv'
             path.write_text('Time [ms];Voltage [V]\nMeasurement comment\n0,0;1,25\n2,5;2,75\n', encoding='utf-8')
             csv_recording = load(path)

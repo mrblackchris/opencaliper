@@ -77,6 +77,35 @@ def expression(text, signals, name='Math', unit=''):
                   reference_impedance=used[0].reference_impedance)
 
 
+def resampled(source, sample_rate=None):
+    """Linearly interpolate real time samples onto a uniform Hz-rate grid.
+
+    None selects the reciprocal median input spacing. At least two finite
+    samples with strictly increasing timestamps are required. The grid begins
+    at the first timestamp and stays within the source interval, without
+    extrapolation. Source arrays are unchanged. Interpolation does not provide
+    anti-alias filtering or recover missing detail. Output is capped at
+    100 million samples before allocating the grid.
+    """
+    from .converterscripts.pairedexport import shared_sample_count
+    if source.domain != 'time': raise ValueError('Resampling requires a time-domain signal')
+    if len(source.time) < 2 or np.iscomplexobj(source.values) or not np.isfinite(source.values).all():
+        raise ValueError('Resampling requires at least two finite real samples')
+    dt = np.diff(source.time)
+    if np.any(dt <= 0): raise ValueError('Resampling requires strictly increasing timestamps; resolve duplicates first')
+    rate = 1/float(np.median(dt)) if sample_rate is None else float(sample_rate)
+    del dt
+    if not np.isfinite(rate) or rate <= 0: raise ValueError('Sample rate must be finite and positive (Hz)')
+    start, stop = source.time[0], source.time[-1]
+    count = shared_sample_count(start, stop, rate)
+    t = np.arange(count, dtype=float); t /= rate; t += start
+    if t[-1] > stop: t = t[:-1]
+    if len(t) < 2 or np.any(np.diff(t) <= 0):
+        raise ValueError('Sample rate cannot form a strictly increasing time grid')
+    y = np.interp(t, source.time, source.values)
+    return Signal(f'{source.name} resampled {rate:g} Hz', t, y, source.unit)
+
+
 def filtered(source, kind, frequency, order=4, quality=30):
     """Create a zero-phase filtered copy of uniformly sampled time data.
 

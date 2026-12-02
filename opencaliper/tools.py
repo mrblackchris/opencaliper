@@ -15,7 +15,8 @@ class ToolsMixin:
         file.addAction('Open workspace…', lambda: self.open_workspace()).setShortcut('Ctrl+Shift+O')
         file.addAction('Export plot…', self.export_plot)
         tools = self.menuBar().addMenu('Signal tools')
-        for text,fn in [('Signal math…',self.math_dialog),('Filter…',self.filter_dialog),
+        for text,fn in [('Signal math…',self.math_dialog),('Resample…',lambda: self.resample_dialog()),
+                        ('Filter…',self.filter_dialog), ('Export selected signals to MAT…',lambda: self.export_selected_mat()),
                         ('Align recording…',self.align_dialog),('Detect events…',self.event_dialog),
                         ('Annotate cursor interval…',self.annotate_dialog),('Spectrogram…',self.spectrogram_dialog)]:
             tools.addAction(text,fn)
@@ -88,6 +89,63 @@ class ToolsMixin:
         if self.form('Signal math',[('Channels',channels),('Expression',expression),('Name',name),('Output unit',unit)]):
             try: self.derived(processing.expression(expression.text(),{f'CH{i}':s for i,s in self.signals.items()},name.text(),unit.text()))
             except Exception as exc: self.error(str(exc))
+
+    def resample_dialog(self, indices=None):
+        """Create new uniform time channels, staging all selected results first."""
+        if not self.signals: self.error('Load signals first'); return
+        channel = self.channel_combo()
+        rate = Q.QDoubleSpinBox(); rate.setDecimals(9); rate.setRange(0, 1e15)
+        rate.setSpecialValueText('Auto (median source rate)'); rate.setSuffix(' Hz')
+        note = Q.QLabel('Uses the full signal and linear interpolation without extrapolation.\n'
+                        'No anti-alias filtering; reducing the rate may alias high frequencies.\n'
+                        'A new signal is created; the original is preserved.')
+        note.setWordWrap(True)
+        fields = [('Channels', Q.QLabel('\n'.join(self.signals[i].name for i in indices)))] if indices else [('Channel', channel)]
+        if not self.form('Resample to uniform sample rate', fields+[('Sample rate', rate), ('', note)]): return
+        try:
+            selected = indices if indices else [channel.currentData()]
+            results = [processing.resampled(self.signals[i], rate.value() or None) for i in selected]
+            for signal in results: self.derived(signal)
+            self.list.setCurrentItem(self.signal_items[self.next_signal_id-1])
+        except Exception as exc: self.error(str(exc))
+
+    def export_selected_mat(self, indices=None, plot=None):
+        """Export selected full-resolution source or displayed channels in paired MAT."""
+        from .converterscripts.pairedexport import write
+        from pathlib import Path
+        if indices is None:
+            indices = [item.data(0, QtCore.Qt.ItemDataRole.UserRole)
+                       for item in self.list.selectedItems() if item.parent() is not None]
+        if not indices: self.error('Select one or more signals to export'); return
+        path, _ = Q.QFileDialog.getSaveFileName(self, 'Export selected signals', '', 'MAT files (*.mat)')
+        if not path: return
+        if not path.lower().endswith('.mat'): path += '.mat'
+        try:
+            signals = []
+            for index in dict.fromkeys(indices):
+                s = plot.display_signals[index] if plot is not None else self.signals[index]
+                name = self.display_name(plot, index) if plot is not None else s.name
+                # Displayed dB/phase values are spectra, not complex network coefficients.
+                domain = 'frequency' if plot is not None and s.domain == 'sparameter' else s.domain
+                reference = None if domain != s.domain else s.reference_impedance
+                signals.append(Signal(name, s.time, s.values, s.unit, domain, reference))
+            write(Recording(signals), path, overwrite=Path(path).exists())
+            self.statusBar().showMessage(f'Exported {len(signals)} signals to {path}')
+        except Exception as exc: self.error(str(exc))
+
+    def explorer_signal_menu(self, pos):
+        """Offer processing and MAT export for selected explorer channels."""
+        item = self.list.itemAt(pos)
+        if item is None or item.parent() is None: return
+        if not item.isSelected(): self.list.setCurrentItem(item)
+        indices = [i.data(0, QtCore.Qt.ItemDataRole.UserRole)
+                   for i in self.list.selectedItems() if i.parent() is not None]
+        menu = Q.QMenu(self)
+        resample = menu.addAction('Resample…', lambda: self.resample_dialog(indices))
+        resample.setEnabled(all(self.signals[i].domain == 'time' for i in indices))
+        menu.addAction('Export selected signals to MAT…', lambda: self.export_selected_mat(indices))
+        try: menu.exec(self.list.viewport().mapToGlobal(pos))
+        finally: menu.deleteLater()
 
     def filter_dialog(self):
         if not self.signals: self.error('Load signals first'); return

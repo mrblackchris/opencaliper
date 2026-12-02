@@ -478,6 +478,8 @@ class Window(WorkspaceMixin, ToolsMixin, Q.QMainWindow):
         self.list.remove_requested.connect(self.remove_files)
         self.list.itemDoubleClicked.connect(self.activate_item)
         self.list.currentItemChanged.connect(lambda *_: self.update_readout())
+        self.list.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.CustomContextMenu)
+        self.list.customContextMenuRequested.connect(self.explorer_signal_menu)
         self.search = search
         search.textChanged.connect(self.filter)
         split.addWidget(left)
@@ -864,6 +866,9 @@ class Window(WorkspaceMixin, ToolsMixin, Q.QMainWindow):
         menu.addAction('Change color…', lambda: self.choose_signal_color(plot, indices))
         menu.addAction('Rename signal…', lambda: self.rename_signals(plot, indices))
         menu.addAction('Line and markers…', lambda: self.choose_signal_style(plot, indices))
+        resample = menu.addAction('Resample…', lambda: self.resample_dialog(indices))
+        resample.setEnabled(plot.workspace.kind == 'time')
+        menu.addAction('Export selected signals to MAT…', lambda: self.export_selected_mat(indices, plot))
         menu.addSeparator()
         menu.addAction('Plot on main Y axis', lambda: self.set_signal_axis(plot, indices, None))
         menu.addAction('Plot on separate Y axis', lambda: self.separate_signal_axes(plot, indices))
@@ -1430,7 +1435,7 @@ for _method in ('loaded', 'remove_files', 'add_analysis', 'close_analysis', 'ren
                 'add_plot', 'remove_plot', 'add_signal', 'remove_signals', 'clear_plots',
                 'set_signal_visibility', 'toggle_signals', 'rename_signals', 'choose_signal_color', 'choose_background_color', 'set_signal_axis',
                 'separate_signal_axes', 'set_plot_log', 'recalculate_fft',
-                'math_dialog', 'filter_dialog', 'align_dialog', 'annotate_dialog',
+                'math_dialog', 'resample_dialog', 'filter_dialog', 'align_dialog', 'annotate_dialog',
                 'event_dialog', 'clear_annotations', 'zoom_by', 'fit', 'set_zoom_mode'):
     setattr(Window, _method, reversible(getattr(Window, _method)))
 

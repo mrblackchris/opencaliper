@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 1.25 — 2026-12-02
+
+- Uniform-rate time resampling in Signal tools and signal context menus, with
+  explicit Hz/Auto selection, new derived channels and undo support.
+- Selected-signal paired MAT export from Signal tools, explorer and plot context
+  menus, including processed channels, displayed spectra and plot-local names.
+
 ## 1.24 — 2026-11-30
 
 - Optional single-precision Converter amplitude storage (float32/complex64),

@@ -6,6 +6,16 @@ and [Doxygen reference](DOXYGEN.md) complement this guide.
 
 ## Model and file I/O
 
+To prepare uneven time data for filtering, use
+`uniform_signal = opencaliper.processing.resampled(source, sample_rate=1000)`.
+The rate is in Hz; omit it for the reciprocal median input spacing. This creates
+a new full-interval real time signal using linear interpolation, preserving the
+source. It does not apply an anti-alias filter when lowering the rate. Then call
+`opencaliper.processing.filtered(uniform_signal, 'lowpass', 100)` and export the
+result using `opencaliper.converterscripts.pairedexport.write(Recording([result]), path)`
+for the standard `SignalN_u`/`SignalN_t` MAT interchange layout. Import the
+`processing` and `converterscripts.pairedexport` modules before using them.
+
 ```python
 import numpy as np
 from opencaliper import Signal, Recording, load, export

@@ -1,6 +1,6 @@
 git status
 git add .
-git commit -m "Add single-precision converter exports"
+git commit -m "Add signal resampling and selected MAT export"
 
-git tag -a OpenCaliperV1.24 -m "OpenCaliperV1.24"
-git push --atomic origin main refs/tags/OpenCaliperV1.24
+git tag -a OpenCaliperV1.25 -m "OpenCaliperV1.25"
+git push --atomic origin main refs/tags/OpenCaliperV1.25

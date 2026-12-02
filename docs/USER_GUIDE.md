@@ -192,6 +192,32 @@ Supported functions are `abs`, `sqrt`, `sin`, `cos`, `integrate` and `differenti
 
 **Signal tools → Filter** creates a zero-phase low-pass, high-pass or notch-filtered channel. Choose a cutoff/notch frequency in Hz. Butterworth order controls low/high-pass steepness; notch Q controls notch width. The input must have finite real values on a uniform time axis, the frequency must be below Nyquist, and the recording must contain enough samples for forward/backward filter padding. Inspect boundary transients before interpreting results. Add the original channel to the same plot to compare.
 
+**Signal tools → Resample** creates a uniform time signal from uneven timestamps.
+Choose a sample rate in Hz, or Auto for the reciprocal median input spacing.
+The result uses linear interpolation over the full original interval, starting
+at the first timestamp without extrapolating past the last. Inputs must contain
+at least two finite real samples and strictly increasing timestamps; resolve
+duplicates or invalid samples first. The output grid is limited to 100 million
+samples. Interpolation does not recover missing detail or provide anti-alias
+filtering when reducing the rate. Each result appears as a new signal; the
+original stays unchanged. Resampling is undoable, and you can also right-click
+one or more time channels and choose **Resample…**.
+
+For an uneven acquisition, resample at a suitable rate, then use **Signal tools
+→ Filter** on the new signal. The last resampled result is automatically selected
+in the channel picker. To save your processed results, select one or more signals
+in the explorer or a plot's signal list, right-click and choose **Export selected
+signals to MAT…**. The Signal tools menu also exports selected explorer channels.
+Choose a filename; confirm replacing an existing file in the save dialog if
+needed. Export writes the complete selected arrays rather than the zoomed or
+cursor interval, using `SignalN_u` amplitudes and `SignalN_t` seconds or `SignalN_f`
+Hz, plus names, units and domain metadata. The files reload directly in
+OpenCaliper. Explorer export saves source channels; plot-list or curve export
+saves the displayed analysis data and plot-local names, including calculated
+FFT spectra or the current S Parameter representation. Exported S Parameter
+display values reload as frequency spectra, avoiding a second dB/phase transform.
+S Parameter complex source coefficients remain available through explorer export.
+
 ### Align recordings
 
 **Signal tools → Align recording** creates shifted copies of a selected channel or all channels in its source recording. A positive offset moves the source later in time. Choose:
