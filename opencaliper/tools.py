@@ -15,12 +15,7 @@ class ToolsMixin:
         file.addAction('Open workspace…', lambda: self.open_workspace()).setShortcut('Ctrl+Shift+O')
         file.addAction('Export plot…', self.export_plot)
         tools = self.menuBar().addMenu('Signal tools')
-        for text,fn in [('Signal math…',self.math_dialog),('Resample…',lambda: self.resample_dialog()),
-                        ('Filter…',self.filter_dialog),
-                        ('Align recording…',self.align_dialog),('Detect events…',self.event_dialog),
-                        ('Annotate cursor interval…',self.annotate_dialog),('Spectrogram…',self.spectrogram_dialog)]:
-            tools.addAction(text,fn)
-        self.add_signal_export_menu(tools)
+        self.add_signal_tools(tools)
         help_menu = self.menuBar().addMenu('Help')
         help_menu.addAction('About OpenCaliper', self.about)
         help_menu.addAction('Licenses and notices', self.show_licenses)
@@ -131,6 +126,30 @@ class ToolsMixin:
         update()
         return menu
 
+    def add_signal_tools(self, menu, indices=None, plot=None):
+        """Use the same action inventory in the menu bar and signal context menus."""
+        actions = [('Signal math…', self.math_dialog, False),
+                   ('Resample…', lambda: self.resample_dialog(indices), True),
+                   ('Filter…', lambda: self.filter_dialog(indices), True),
+                   ('Align recording…', self.align_dialog, True),
+                   ('Detect events…', self.event_dialog, True),
+                   ('Annotate cursor interval…', self.annotate_dialog, False),
+                   ('Spectrogram…', self.spectrogram_dialog, True)]
+        for label, callback, time_only in actions:
+            action = menu.addAction(label)
+            action.triggered.connect(lambda checked=False, fn=callback: self.run_signal_tool(fn, indices))
+            if indices:
+                action.setEnabled(not time_only or all(self.signals[i].domain == 'time' for i in indices))
+                if label == 'Detect events…' and self.workspace.kind != 'time': action.setEnabled(False)
+                if label in ('Align recording…', 'Detect events…', 'Spectrogram…'):
+                    action.setToolTip('Opens with the first selected source channel preselected.')
+        self.add_signal_export_menu(menu, indices, plot)
+
+    def run_signal_tool(self, callback, indices=None):
+        """Preselect the context channel before opening the existing tool dialog."""
+        if indices: self.list.setCurrentItem(self.signal_items[indices[0]])
+        callback()
+
     def export_selected_mat(self, indices=None, plot=None, axis_mode='per_signal', single_precision=False):
         """Export selected full-resolution source or displayed channels in paired MAT."""
         from .converterscripts.pairedexport import write
@@ -164,20 +183,22 @@ class ToolsMixin:
         indices = [i.data(0, QtCore.Qt.ItemDataRole.UserRole)
                    for i in self.list.selectedItems() if i.parent() is not None]
         menu = Q.QMenu(self)
-        resample = menu.addAction('Resample…', lambda: self.resample_dialog(indices))
-        resample.setEnabled(all(self.signals[i].domain == 'time' for i in indices))
-        self.add_signal_export_menu(menu, indices)
+        self.add_signal_tools(menu, indices)
         try: menu.exec(self.list.viewport().mapToGlobal(pos))
         finally: menu.deleteLater()
 
-    def filter_dialog(self):
+    def filter_dialog(self, indices=None):
         if not self.signals: self.error('Load signals first'); return
         channel = self.channel_combo(); kind = Q.QComboBox(); kind.addItems(['lowpass','highpass','notch'])
         frequency = Q.QDoubleSpinBox(); frequency.setDecimals(6); frequency.setRange(0.000001,1e15); frequency.setValue(50); frequency.setSuffix(' Hz')
         order = Q.QSpinBox(); order.setRange(1,12); order.setValue(4)
         quality = Q.QDoubleSpinBox(); quality.setRange(0.1,10000); quality.setValue(30)
-        if self.form('Zero-phase filter',[('Channel',channel),('Type',kind),('Cutoff / notch',frequency),('Butterworth order',order),('Notch Q',quality)]):
-            try: self.derived(processing.filtered(self.signals[channel.currentData()],kind.currentText(),frequency.value(),order.value(),quality.value()))
+        channels = [('Channels', Q.QLabel('\n'.join(self.signals[i].name for i in indices)))] if indices else [('Channel', channel)]
+        if self.form('Zero-phase filter',channels+[('Type',kind),('Cutoff / notch',frequency),('Butterworth order',order),('Notch Q',quality)]):
+            try:
+                selected = indices if indices else [channel.currentData()]
+                results = [processing.filtered(self.signals[i],kind.currentText(),frequency.value(),order.value(),quality.value()) for i in selected]
+                for signal in results: self.derived(signal)
             except Exception as exc: self.error(str(exc))
 
     def align_dialog(self):

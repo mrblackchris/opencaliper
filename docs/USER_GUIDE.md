@@ -226,6 +226,20 @@ FFT spectra or the current S Parameter representation. Exported S Parameter
 display values reload as frequency spectra, avoiding a second dB/phase transform.
 S Parameter complex source coefficients remain available through explorer export.
 
+### Signal context menus
+
+All **Signal tools** actions are also available when you right-click a signal in
+the variable explorer, a plot's signal list or a plotted curve: math, resampling,
+filtering, alignment, event detection, cursor-interval annotation, spectrogram
+and selected MAT export. Time-only tools are disabled for imported frequency
+and S Parameter channels. Processing uses source data, including when a time
+source is displayed as an FFT; export from a plot still saves displayed data.
+The first selected source is preselected for alignment, event detection and
+spectrogram dialogs. Filtering and resampling apply the chosen settings to all
+selected channels as one undoable action, preserving the original signals.
+Event detection requires a Time analysis; annotations use the current analysis
+page's cursor interval, as in the Signal tools menu.
+
 ### Align recordings
 
 **Signal tools → Align recording** creates shifted copies of a selected channel or all channels in its source recording. A positive offset moves the source later in time. Choose:

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.27 — 2026-12-06
+
+- All Signal tools actions in signal context menus, using the same shared menu
+  inventory and preselecting context channels; filter multiple selected channels
+  as one undoable action, with time-domain availability checks.
+
 ## 1.26 — 2026-12-06
 
 - Selected MAT export submenu with original/single amplitude precision and

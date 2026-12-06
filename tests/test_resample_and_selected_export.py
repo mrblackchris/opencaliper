@@ -54,6 +54,48 @@ class ResampleExportWindowTests(unittest.TestCase):
     def tearDown(self):
         self.w.close(); self.app.processEvents()
 
+    def test_context_menus_include_all_signal_tools_and_preselect_source(self):
+        w = self.w
+        w.derived(resampled(w.signals[0], 1000))
+        tools = next(a.menu() for a in w.menuBar().actions() if a.text() == 'Signal tools')
+        expected = {a.text() for a in tools.actions() if not a.isSeparator()}
+        menu = w.axis_menu(w.plots[0], [1])
+        self.assertTrue(expected.issubset({a.text() for a in menu.actions()}))
+        menu.deleteLater()
+        # Explorer uses the same inventory and context channel preselection.
+        w.list.setCurrentItem(w.signal_items[0])
+        with patch.object(w, 'align_dialog') as align:
+            menu = Q.QMenu(w); w.add_signal_tools(menu, [1])
+            self.assertEqual({a.text() for a in menu.actions()}, expected)
+            next(a for a in menu.actions() if a.text() == 'Align recording…').trigger()
+            align.assert_called_once()
+            self.assertEqual(w.channel_combo().currentData(), 1)
+            menu.deleteLater()
+
+    def test_context_filter_multiple_sources_is_one_undo_action(self):
+        w = self.w
+        for name in ('One', 'Two'):
+            w.derived(Signal(name, np.arange(600)/1000, np.sin(np.arange(600)/10), 'V'))
+        menu = w.axis_menu(w.plots[0], [1, 2])
+        with patch.object(w, 'form', return_value=True):
+            next(a for a in menu.actions() if a.text() == 'Filter…').trigger()
+        menu.deleteLater(); self.app.processEvents()
+        self.assertEqual(len(w.signals), 5)
+        self.assertFalse(self.errors, self.errors)
+        w.undo(); self.app.processEvents()
+        self.assertEqual(len(w.signals), 3)
+
+    def test_frequency_context_retains_math_annotation_and_export(self):
+        w = self.w
+        w.derived(Signal('Sweep', [1., 2.], [3., 4.], domain='frequency'))
+        menu = w.axis_menu(w.plots[0], [1])
+        actions = {a.text(): a for a in menu.actions()}
+        for name in ('Filter…', 'Resample…', 'Align recording…', 'Detect events…', 'Spectrogram…'):
+            self.assertFalse(actions[name].isEnabled())
+        for name in ('Signal math…', 'Annotate cursor interval…', 'Export selected signals to MAT'):
+            self.assertTrue(actions[name].isEnabled())
+        menu.deleteLater()
+
     def test_export_submenu_shared_time_and_single_precision(self):
         w = self.w
         t = np.arange(1000)/1000
