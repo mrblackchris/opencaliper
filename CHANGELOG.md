@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.26 — 2026-12-06
+
+- Selected MAT export submenu with original/single amplitude precision and
+  separate axes or one shared uniform t1 vector for selected time signals.
+
 ## 1.25 — 2026-12-02
 
 - Uniform-rate time resampling in Signal tools and signal context menus, with

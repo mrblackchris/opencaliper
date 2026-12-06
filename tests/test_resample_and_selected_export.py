@@ -6,6 +6,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 import numpy as np
+from scipy.io import loadmat
 from PySide6 import QtCore, QtWidgets as Q
 from opencaliper import Signal, Recording, load
 from opencaliper.processing import resampled, uniform
@@ -53,6 +54,47 @@ class ResampleExportWindowTests(unittest.TestCase):
     def tearDown(self):
         self.w.close(); self.app.processEvents()
 
+    def test_export_submenu_shared_time_and_single_precision(self):
+        w = self.w
+        t = np.arange(1000)/1000
+        for name in ('First', 'Second'):
+            w.derived(Signal(name, t, np.sin(t), 'V'))
+        menu = w.axis_menu(w.plots[0], [1, 2])
+        submenu = next(a.menu() for a in menu.actions() if a.text() == 'Export selected signals to MAT')
+        with tempfile.TemporaryDirectory() as folder:
+            for mode in ('per_signal', 'shared_time'):
+                for precision in ('Original precision', 'Single precision'):
+                    path = Path(folder)/(mode+precision+'.mat')
+                    action = next(a for a in submenu.actions() if a.data() == mode and precision in a.text())
+                    self.assertTrue(action.isEnabled())
+                    with patch.object(Q.QFileDialog, 'getSaveFileName', return_value=(str(path), '')):
+                        action.trigger()
+                    fields = loadmat(path)
+                    shared = mode == 'shared_time'
+                    self.assertEqual('t1' in fields, shared)
+                    self.assertEqual(fields['t1' if shared else 'Signal1_t'].dtype, np.dtype('float64'))
+                    self.assertEqual(fields['Signal1_t1' if shared else 'Signal1_u'].dtype,
+                                     np.dtype('float32' if precision == 'Single precision' else 'float64'))
+                    self.assertEqual([s.name for s in load(path).signals], ['First', 'Second'])
+        menu.deleteLater()
+        self.assertFalse(self.errors, self.errors)
+
+    def test_shared_time_rejects_mismatched_axes_and_frequency_menu_disables_it(self):
+        w = self.w
+        w.derived(Signal('Other', [0., .2, .4], [1., 2., 3.]))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/'bad.mat'
+            with patch.object(Q.QFileDialog, 'getSaveFileName', return_value=(str(path), '')):
+                w.export_selected_mat([0, 1], axis_mode='shared_time')
+            self.assertFalse(path.exists())
+            self.assertEqual(len(self.errors), 1)
+        w.derived(Signal('Spectrum', [1., 2.], [3., 4.], domain='frequency'))
+        menu = w.axis_menu(w.plots[0], [2])
+        submenu = next(a.menu() for a in menu.actions() if a.text() == 'Export selected signals to MAT')
+        for action in submenu.actions():
+            if not action.isSeparator(): self.assertEqual(action.isEnabled(), action.data() == 'per_signal')
+        menu.deleteLater()
+
     def test_real_resample_dialog_then_filter_and_export_multiple(self):
         w = self.w
         def accept():
@@ -72,7 +114,7 @@ class ResampleExportWindowTests(unittest.TestCase):
             path = Path(folder)/'selected.mat'
             with patch.object(Q.QFileDialog, 'getSaveFileName', return_value=(str(path), '')):
                 menu = w.axis_menu(w.plots[0], [1, 2])
-                next(a for a in menu.actions() if a.text() == 'Export selected signals to MAT…').trigger()
+                next(a for a in menu.actions() if a.text() == 'Export selected signals to MAT').menu().actions()[0].trigger()
                 menu.deleteLater()
             restored = load(path)
             self.assertEqual(len(restored.signals), 2)

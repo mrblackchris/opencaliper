@@ -16,10 +16,11 @@ class ToolsMixin:
         file.addAction('Export plot…', self.export_plot)
         tools = self.menuBar().addMenu('Signal tools')
         for text,fn in [('Signal math…',self.math_dialog),('Resample…',lambda: self.resample_dialog()),
-                        ('Filter…',self.filter_dialog), ('Export selected signals to MAT…',lambda: self.export_selected_mat()),
+                        ('Filter…',self.filter_dialog),
                         ('Align recording…',self.align_dialog),('Detect events…',self.event_dialog),
                         ('Annotate cursor interval…',self.annotate_dialog),('Spectrogram…',self.spectrogram_dialog)]:
             tools.addAction(text,fn)
+        self.add_signal_export_menu(tools)
         help_menu = self.menuBar().addMenu('Help')
         help_menu.addAction('About OpenCaliper', self.about)
         help_menu.addAction('Licenses and notices', self.show_licenses)
@@ -109,7 +110,28 @@ class ToolsMixin:
             self.list.setCurrentItem(self.signal_items[self.next_signal_id-1])
         except Exception as exc: self.error(str(exc))
 
-    def export_selected_mat(self, indices=None, plot=None):
+    def add_signal_export_menu(self, parent, indices=None, plot=None):
+        """Offer independent/shared axes and amplitude precision in every export menu."""
+        menu = parent.addMenu('Export selected signals to MAT')
+        for axis_mode, label in [('per_signal', 'Separate axes'), ('shared_time', 'One shared time vector (t1)')]:
+            if axis_mode == 'shared_time': menu.addSeparator()
+            for single, precision in [(False, 'Original precision'), (True, 'Single precision')]:
+                action = menu.addAction(f'{label} — {precision}…')
+                action.triggered.connect(lambda checked=False, mode=axis_mode, single=single:
+                                         self.export_selected_mat(indices, plot, mode, single))
+                action.setData(axis_mode)
+        def update():
+            selected = indices if indices is not None else [item.data(0, QtCore.Qt.ItemDataRole.UserRole)
+                       for item in self.list.selectedItems() if item.parent() is not None]
+            signals = [plot.display_signals[i] if plot is not None else self.signals[i] for i in selected]
+            for action in menu.actions():
+                if not action.isSeparator():
+                    action.setEnabled(bool(signals) and (action.data() != 'shared_time' or all(s.domain == 'time' for s in signals)))
+        menu.aboutToShow.connect(update)
+        update()
+        return menu
+
+    def export_selected_mat(self, indices=None, plot=None, axis_mode='per_signal', single_precision=False):
         """Export selected full-resolution source or displayed channels in paired MAT."""
         from .converterscripts.pairedexport import write
         from pathlib import Path
@@ -129,7 +151,8 @@ class ToolsMixin:
                 domain = 'frequency' if plot is not None and s.domain == 'sparameter' else s.domain
                 reference = None if domain != s.domain else s.reference_impedance
                 signals.append(Signal(name, s.time, s.values, s.unit, domain, reference))
-            write(Recording(signals), path, overwrite=Path(path).exists())
+            write(Recording(signals), path, overwrite=Path(path).exists(),
+                  axis_mode=axis_mode, single_precision=single_precision)
             self.statusBar().showMessage(f'Exported {len(signals)} signals to {path}')
         except Exception as exc: self.error(str(exc))
 
@@ -143,7 +166,7 @@ class ToolsMixin:
         menu = Q.QMenu(self)
         resample = menu.addAction('Resample…', lambda: self.resample_dialog(indices))
         resample.setEnabled(all(self.signals[i].domain == 'time' for i in indices))
-        menu.addAction('Export selected signals to MAT…', lambda: self.export_selected_mat(indices))
+        self.add_signal_export_menu(menu, indices)
         try: menu.exec(self.list.viewport().mapToGlobal(pos))
         finally: menu.deleteLater()
 

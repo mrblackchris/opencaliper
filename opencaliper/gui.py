@@ -868,7 +868,7 @@ class Window(WorkspaceMixin, ToolsMixin, Q.QMainWindow):
         menu.addAction('Line and markers…', lambda: self.choose_signal_style(plot, indices))
         resample = menu.addAction('Resample…', lambda: self.resample_dialog(indices))
         resample.setEnabled(plot.workspace.kind == 'time')
-        menu.addAction('Export selected signals to MAT…', lambda: self.export_selected_mat(indices, plot))
+        self.add_signal_export_menu(menu, indices, plot)
         menu.addSeparator()
         menu.addAction('Plot on main Y axis', lambda: self.set_signal_axis(plot, indices, None))
         menu.addAction('Plot on separate Y axis', lambda: self.separate_signal_axes(plot, indices))

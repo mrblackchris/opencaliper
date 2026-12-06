@@ -207,7 +207,15 @@ For an uneven acquisition, resample at a suitable rate, then use **Signal tools
 → Filter** on the new signal. The last resampled result is automatically selected
 in the channel picker. To save your processed results, select one or more signals
 in the explorer or a plot's signal list, right-click and choose **Export selected
-signals to MAT…**. The Signal tools menu also exports selected explorer channels.
+signals to MAT**. Its submenu offers **Separate axes** or **One shared time
+vector (t1)**, each with **Original precision** or **Single precision** amplitudes.
+Single precision stores float32/complex64 amplitudes (about seven significant
+digits); axes remain float64 to preserve sample spacing. Shared-time export
+requires all selected signals to have identical uniform time vectors and writes
+one `t1` plus `SignalN_t1` amplitudes. It does not align or resample implicitly;
+prepare matching time axes first or use separate axes. Shared-time options are
+disabled for frequency and S Parameter data. These options work for multiple
+selected channels. The Signal tools menu also exports selected explorer channels.
 Choose a filename; confirm replacing an existing file in the save dialog if
 needed. Export writes the complete selected arrays rather than the zoomed or
 cursor interval, using `SignalN_u` amplitudes and `SignalN_t` seconds or `SignalN_f`
